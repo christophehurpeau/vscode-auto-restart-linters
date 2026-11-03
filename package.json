@@ -3,7 +3,7 @@
   "displayName": "Auto-Restarter: TypeScript, ESLint, Oxlint, Oxfmt Servers",
   "description": "Watches project configuration and automatically restarts TypeScript, ESLint, Oxlint, and Oxfmt language servers when relevant files change.",
   "publisher": "chrp",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "engines": {
     "vscode": "^1.74.0"
   },

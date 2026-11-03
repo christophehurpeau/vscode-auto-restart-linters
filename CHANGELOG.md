@@ -1,3 +1,14 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+## [2.1.0](https://github.com/christophehurpeau/vscode-auto-restart-linters/compare/v2.0.2...v2.1.0) (2026-11-03)
+
+### Features
+
+* skip restarts when oxlint, oxfmt, tsgo or tsrs already watch their config, references [microsoft/typescript-go#1505](https://github.com/microsoft/typescript-go/issues/1505)
+
 ## 2.0.0 (2026-05-27)
 
 * Add support for OXLint (`oxc.oxc-vscode`, command `oxc.restartServer`)
