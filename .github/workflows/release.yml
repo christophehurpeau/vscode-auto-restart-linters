@@ -90,22 +90,6 @@ jobs:
           --resource 499b84ac-1321-427f-aa17-267ca6975798
           --query '{id: id, displayName: displayName}'
 
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Verify Open VSX token
-        run: pnpm exec ovsx verify-pat chrp
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-
   # Separate job so "Re-run failed jobs" retries publishing from the tag
   # without versioning again.
   publish:
@@ -143,9 +127,7 @@ jobs:
         run: pnpm exec vsce publish --no-dependencies --skip-duplicate --packagePath extension.vsix --azure-credential
 
       - name: Publish to Open VSX
-        run: pnpm exec ovsx publish extension.vsix --skip-duplicate
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: pnpm exec ovsx publish extension.vsix --skip-duplicate --trusted-publishing
 
       - name: Attach .vsix to the GitHub release
         run: |
