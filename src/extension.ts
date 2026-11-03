@@ -1,3 +1,5 @@
+import { readFile } from 'fs/promises'
+import { basename, dirname, isAbsolute, join } from 'path'
 import {
   commands,
   Disposable,
@@ -68,17 +70,25 @@ type ConfigProperties = {
 
 const TS_EXT_ID = 'vscode.typescript-language-features'
 const ESLINT_EXT_ID = 'dbaeumer.vscode-eslint'
-const Oxlint_EXT_ID = 'oxc.oxc-vscode'
+const OXC_EXT_ID = 'oxc.oxc-vscode'
 const TSGO_EXT_ID = 'TypeScriptTeam.native-preview'
 const THIS_EXT_NAME = 'vscode-auto-restart-linters'
 const THIS_EXT_ID = `chrp.${THIS_EXT_NAME}`
 const THIS_EXT_CONFIG_PREFIX = `autoRestart` // i.e. Configuration `section`
 
+const OXLINT_LSP_MIN_VERSION = '1.29.0'
+const OXLINT_TSCONFIG_WATCH_MIN_VERSION = '1.33.0'
+const OXFMT_LSP_MIN_VERSION = '0.15.0'
+const OXFMT_EDITORCONFIG_WATCH_MIN_VERSION = '0.24.0'
+const OXFMT_PRETTIERIGNORE_WATCH_MIN_VERSION = '0.72.0'
+// Snapshot LSP, microsoft/typescript-go#1505
+const TSGO_SNAPSHOT_LSP_DATE = '20250822'
+
 let sharedWatcher: Disposable
 let tsWatcher: Disposable
 let eslintWatcher: Disposable
-let OxlintWatcher: Disposable
-let OxfmtWatcher: Disposable
+let oxlintWatcher: Disposable
+let oxfmtWatcher: Disposable
 let tsgoWatcher: Disposable
 
 export function activate(context: ExtensionContext) {
@@ -96,12 +106,12 @@ export function activate(context: ExtensionContext) {
     'showRestartNotificationForESLint', 'ESLint',
   ))
   const restartOxlint = debouncedRestart(makeRestartFn(
-    Oxlint_EXT_ID, 'monitorFilesForOxlint',
+    OXC_EXT_ID, 'monitorFilesForOxlint',
     'oxc.restartServer',
     'showRestartNotificationForOxlint', 'Oxlint',
   ))
   const restartOxfmt = debouncedRestart(makeRestartFn(
-    Oxlint_EXT_ID, 'monitorFilesForOxfmt',
+    OXC_EXT_ID, 'monitorFilesForOxfmt',
     'oxc.restartServerFormatter',
     'showRestartNotificationForOxfmt', 'Oxfmt',
   ))
@@ -111,12 +121,29 @@ export function activate(context: ExtensionContext) {
     'showRestartNotificationForTSGo', 'tsgo',
   ))
 
+  // These servers watch their own config files through
+  // `workspace/didChangeWatchedFiles` from a given version: restarting them on
+  // those files is redundant. The shared watcher still restarts them, to pick
+  // up a new binary or a config preset updated in node_modules.
+  const restartOxlintUnlessSelfWatched = unlessServerWatches(
+    (uri) => isOxcToolSelfWatched('oxlint', uri),
+    restartOxlint,
+  )
+  const restartOxfmtUnlessSelfWatched = unlessServerWatches(
+    (uri) => isOxcToolSelfWatched('oxfmt', uri),
+    restartOxfmt,
+  )
+  const restartTSGoUnlessSelfWatched = unlessServerWatches(
+    isTSGoSelfWatched,
+    restartTSGo,
+  )
+
   function setupWatchers() {
     sharedWatcher?.dispose()
     tsWatcher?.dispose()
     eslintWatcher?.dispose()
-    OxlintWatcher?.dispose()
-    OxfmtWatcher?.dispose()
+    oxlintWatcher?.dispose()
+    oxfmtWatcher?.dispose()
     tsgoWatcher?.dispose()
 
     sharedWatcher = initWatcher('Shared', () => {
@@ -134,13 +161,13 @@ export function activate(context: ExtensionContext) {
       eslintWatcher = initWatcher('ESLint', restartEslint)
     }
     if (getConfig('monitorFilesForOxlint')) {
-      OxlintWatcher = initWatcher('Oxlint', restartOxlint)
+      oxlintWatcher = initWatcher('Oxlint', restartOxlintUnlessSelfWatched)
     }
     if (getConfig('monitorFilesForOxfmt')) {
-      OxfmtWatcher = initWatcher('Oxfmt', restartOxfmt)
+      oxfmtWatcher = initWatcher('Oxfmt', restartOxfmtUnlessSelfWatched)
     }
     if (getConfig('monitorFilesForTSGo')) {
-      tsgoWatcher = initWatcher('TSGo', restartTSGo)
+      tsgoWatcher = initWatcher('TSGo', restartTSGoUnlessSelfWatched)
     }
   }
 
@@ -160,8 +187,8 @@ export function deactivate() {
   sharedWatcher?.dispose()
   tsWatcher?.dispose()
   eslintWatcher?.dispose()
-  OxlintWatcher?.dispose()
-  OxfmtWatcher?.dispose()
+  oxlintWatcher?.dispose()
+  oxfmtWatcher?.dispose()
   tsgoWatcher?.dispose()
   console.log(`Extension ${THIS_EXT_ID} is now deactivated!`)
 }
@@ -200,9 +227,150 @@ function makeRestartFn(
   }
 }
 
+// ===== Server self-watching =====
+
+interface PackageJson {
+  name?: string
+  version?: string
+}
+
+function unlessServerWatches(
+  isSelfWatched: (uri: Uri) => Promise<boolean>,
+  restart: () => void,
+) {
+  return async function (uri: Uri) {
+    if (!(await isSelfWatched(uri))) {
+      restart()
+    }
+  }
+}
+
+async function isOxcToolSelfWatched(tool: 'oxlint' | 'oxfmt', uri: Uri) {
+  const minVersion = tool === 'oxlint'
+    ? getOxlintSelfWatchMinVersion(uri)
+    : getOxfmtSelfWatchMinVersion(uri)
+  if (!minVersion) { return false }
+  const version = await getOxcToolVersion(tool, uri)
+  return version !== undefined && isVersionAtLeast(version, minVersion)
+}
+
+function getOxlintSelfWatchMinVersion(uri: Uri) {
+  if (basename(uri.fsPath).startsWith('tsconfig')) {
+    // The server watches tsconfig only for type-aware linting. Otherwise it
+    // reads tsconfig only through `oxc.tsConfigPath`, without watching it.
+    if (workspace.getConfiguration('oxc', uri).get<string>('tsConfigPath')) {
+      return undefined
+    }
+    return OXLINT_TSCONFIG_WATCH_MIN_VERSION
+  }
+  return OXLINT_LSP_MIN_VERSION
+}
+
+function getOxfmtSelfWatchMinVersion(uri: Uri) {
+  switch (basename(uri.fsPath)) {
+  case '.prettierignore': return OXFMT_PRETTIERIGNORE_WATCH_MIN_VERSION
+  case '.editorconfig': return OXFMT_EDITORCONFIG_WATCH_MIN_VERSION
+  default: return OXFMT_LSP_MIN_VERSION
+  }
+}
+
+async function getOxcToolVersion(tool: 'oxlint' | 'oxfmt', uri: Uri) {
+  // A custom binary path hides the version.
+  if (workspace.getConfiguration('oxc', uri).get<string>(`path.${tool}`)) {
+    return undefined
+  }
+  const folder = workspace.getWorkspaceFolder(uri)
+  if (!folder) { return undefined }
+  return findPackageVersion(tool, folder.uri.fsPath)
+}
+
+// Same lookup order as the TypeScript Native Preview extension. A tsdk can
+// point to tsgo, to tsrs (oxc's Rust port of TypeScript 7), or, for the
+// native-only sources, to a JS TypeScript the extension then ignores.
+const TSDK_SOURCES = [
+  { section: 'js/ts', key: 'tsdk.path' },
+  { section: 'typescript', key: 'tsdk' },
+  { section: 'typescript.native-preview', key: 'tsdk' },
+]
+
+async function isTSGoSelfWatched(uri: Uri) {
+  const folder = workspace.getWorkspaceFolder(uri)
+  for (const { section, key } of TSDK_SOURCES) {
+    const tsdkPath = workspace.getConfiguration(section, uri).get<string>(key)
+    if (!tsdkPath) { continue }
+    const tsdkDir = isAbsolute(tsdkPath) || !folder
+      ? tsdkPath
+      : join(folder.uri.fsPath, tsdkPath)
+    const packageJson = await findNamedPackageJson(tsdkDir)
+    if (!packageJson) { return false }
+    const selfWatched = isTsdkPackageSelfWatched(packageJson)
+    if (selfWatched !== undefined) { return selfWatched }
+  }
+  const bundledVersion: string | undefined =
+    extensions.getExtension(TSGO_EXT_ID)?.packageJSON.version
+  return bundledVersion !== undefined
+    && isVersionAtLeast(bundledVersion, `0.${TSGO_SNAPSHOT_LSP_DATE}.0`)
+}
+
+// Returns `undefined` for a package that is not a native TypeScript.
+function isTsdkPackageSelfWatched(
+  { name = '', version = '' }: PackageJson
+): boolean | undefined {
+  if (name === 'tsrs' || name.startsWith('@tsrs/')) { return true }
+  const isNative = name.startsWith('@typescript/native-preview')
+    || (name === 'typescript' && isVersionAtLeast(version, '7.0.0'))
+  if (!isNative) {
+    return name === 'typescript' ? undefined : false
+  }
+  const devDate = /-dev\.(\d{8})/.exec(version)?.[1]
+  return devDate === undefined || devDate >= TSGO_SNAPSHOT_LSP_DATE
+}
+
+async function readPackageJson(
+  dir: string
+): Promise<PackageJson | undefined> {
+  try {
+    return JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+async function findNamedPackageJson(
+  fromDir: string
+): Promise<PackageJson | undefined> {
+  for (let dir = fromDir; ; dir = dirname(dir)) {
+    const packageJson = await readPackageJson(dir)
+    if (packageJson?.name) { return packageJson }
+    if (dirname(dir) === dir) { return undefined }
+  }
+}
+
+async function findPackageVersion(
+  packageName: string,
+  fromDir: string,
+): Promise<string | undefined> {
+  for (let dir = fromDir; ; dir = dirname(dir)) {
+    const packageJson =
+      await readPackageJson(join(dir, 'node_modules', packageName))
+    if (packageJson) { return packageJson.version }
+    if (dirname(dir) === dir) { return undefined }
+  }
+}
+
+function isVersionAtLeast(version: string, minVersion: string) {
+  const parts = version.split('.').map((part) => parseInt(part, 10) || 0)
+  const minParts = minVersion.split('.').map((part) => parseInt(part, 10))
+  for (let i = 0; i < minParts.length; i++) {
+    const part = parts[i] ?? 0
+    if (part !== minParts[i]) { return part > minParts[i] }
+  }
+  return true
+}
+
 function initWatcher(
   watcherName: WatcherKey,
-  cb: () => Thenable<unknown> | void
+  cb: (uri: Uri) => Thenable<unknown> | void
 ): Disposable {
   const globs = getConfig(`fileGlobFor${watcherName}`)
 
@@ -210,7 +378,7 @@ function initWatcher(
     return async (e: Uri) => {
       const filePath = e.path || e.fsPath
       try {
-        await cb()
+        await cb(e)
       } catch (err) {
         throw new Error(
           `Failed to restart server when the file "${filePath}" was ${type}`,

@@ -149,12 +149,12 @@
         "autoRestart.fileGlobForOxlint": {
           "type": "array",
           "default": [
-            "**/tsconfig.{json,app.json,app.js,js,ts}",
-            "**/.Oxlintrc.json",
-            "**/Oxlint.config.ts"
+            "**/tsconfig*.json",
+            "**/.oxlintrc.{json,jsonc}",
+            "**/oxlint.config.{ts,mts}"
           ],
           "scope": "window",
-          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern)."
+          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern). Skipped when the oxlint version resolved from `node_modules` already watches them (config files since `1.29.0`, tsconfig since `1.33.0` unless `oxc.tsConfigPath` is set)."
         },
         "autoRestart.showRestartNotificationForOxlint": {
           "type": "boolean",
@@ -184,11 +184,13 @@
         "autoRestart.fileGlobForOxfmt": {
           "type": "array",
           "default": [
-            "**/.Oxfmtrc.{json,jsonc}",
-            "**/Oxfmt.config.ts"
+            "**/.oxfmtrc.{json,jsonc}",
+            "**/oxfmt.config.{ts,mts}",
+            "**/.editorconfig",
+            "**/.prettierignore"
           ],
           "scope": "window",
-          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern)."
+          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern). Skipped when the oxfmt version resolved from `node_modules` already watches them (config files since `0.15.0`, `.editorconfig` since `0.24.0`, `.prettierignore` since `0.72.0`)."
         },
         "autoRestart.showRestartNotificationForOxfmt": {
           "type": "boolean",
@@ -221,7 +223,7 @@
             "**/tsconfig.{json,*.json}"
           ],
           "scope": "window",
-          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern)."
+          "markdownDescription": "Monitors these files, supports [Glob Pattern](https://code.visualstudio.com/api/references/vscode-api#GlobPattern). Skipped when the server behind the configured tsdk (tsgo from `20250822`, tsrs) or the bundled one (extension `0.20250822.0` or later) watches them itself."
         },
         "autoRestart.showRestartNotificationForTSGo": {
           "type": "boolean",
