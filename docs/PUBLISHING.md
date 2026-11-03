@@ -5,7 +5,7 @@ machine.
 
 ## Releasing a version
 
-GitHub → **Actions** → **Release** → **Run workflow** on `master`, or:
+GitHub → **Actions** → **Release** → **Run workflow** on `main`, or:
 
 ```bash
 gh workflow run release.yml -f dry-run=true -f bump=auto
