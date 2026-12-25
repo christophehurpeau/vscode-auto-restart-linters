@@ -8,6 +8,7 @@
     "/out",
     "/.vscode-test/",
     "*.vsix",
+    "**/.claude/worktrees/",
     "CHANGELOG.md",
   ],
 }
