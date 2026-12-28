@@ -78,6 +78,18 @@
       "type": "object",
       "title": "Auto Restart TypeScript / ESLint Servers",
       "properties": {
+        "autoRestart.ignoredFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".worktrees",
+            "worktrees"
+          ],
+          "scope": "window",
+          "markdownDescription": "Folders whose files never trigger a restart, at any depth in the workspace. Folder names or paths (`.claude/worktrees`), without leading or trailing slash; glob patterns are not supported. The default ignores git worktrees, including `.claude/worktrees`. A worktree opened as a workspace folder is still monitored."
+        },
         "autoRestart.fileGlobForShared": {
           "type": "array",
           "default": [

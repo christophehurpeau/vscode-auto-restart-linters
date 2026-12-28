@@ -42,6 +42,7 @@ type WatcherKey =
 type MonitorMode = true | "auto-detect" | false;
 
 interface ConfigProperties {
+  ignoredFolders: string[];
   monitorFilesForTypescript: MonitorMode;
   monitorFilesForESLint: MonitorMode;
   monitorFilesForOxlint: MonitorMode;
@@ -288,15 +289,24 @@ const isTSGoSelfWatched = async (uri: Uri): Promise<boolean> => {
   );
 };
 
+// The path is relative to the innermost workspace folder: a worktree opened as
+// a workspace is still monitored.
+const isInIgnoredFolder = (uri: Uri, ignoredFolders: string[]): boolean => {
+  const relativePath = `/${workspace.asRelativePath(uri, false)}`;
+  return ignoredFolders.some((folder) => relativePath.includes(`/${folder}/`));
+};
+
 const initWatcher = (
   watcherName: WatcherKey,
   cb: (uri: Uri) => unknown,
 ): Disposable => {
   const globs = getConfig(`fileGlobFor${watcherName}`);
+  const ignoredFolders = getConfig("ignoredFolders");
 
   const createEventHandler =
     (type: string) =>
     async (uri: Uri): Promise<void> => {
+      if (isInIgnoredFolder(uri, ignoredFolders)) return;
       const filePath = uri.path || uri.fsPath;
       try {
         await cb(uri);

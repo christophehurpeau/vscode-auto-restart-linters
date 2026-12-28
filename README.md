@@ -19,11 +19,22 @@ Changes include:
   },
 ```
 
+## Ignored folders
+
+Files in `.worktrees` and `worktrees` folders (including `.claude/worktrees`) do not trigger restarts, at any depth in the workspace. A worktree opened as a workspace folder is still monitored.
+
+Change the list with `autoRestart.ignoredFolders` (folder names or paths, not globs):
+
+```json
+  "autoRestart.ignoredFolders": [".worktrees", "worktrees", "examples/generated"],
+```
+
 ## Features
 
 - Restart TypeScript, ESLint, Oxlint, Oxfmt, and tsgo servers automatically
 - Each server can be independently enabled/disabled
 - Configurable file globs per server
+- Git worktree folders ignored by default
 - Configurable restart notifications per server
 
 ## Supported servers
