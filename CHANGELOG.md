@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.2.0](https://github.com/christophehurpeau/vscode-auto-restart-linters/compare/v2.1.1...v2.2.0) (2026-12-28)
+
+### Features
+
+* add support for ignored folders in auto-restart configuration
+
+### Bug Fixes
+
+* **deps:** refresh parse5 ([#6](https://github.com/christophehurpeau/vscode-auto-restart-linters/issues/6))
+
 ## [2.1.1](https://github.com/christophehurpeau/vscode-auto-restart-linters/compare/v2.1.0...v2.1.1) (2026-11-03)
 
 ### Bug Fixes
