@@ -44,6 +44,8 @@
   "main": "./dist/extension.cjs",
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.cjs",
+    "dedupe:check": "pnpm-dedupe --check",
+    "dedupe:fix": "pnpm install && pnpm-dedupe",
     "format": "oxfmt",
     "format:check": "oxfmt --check .",
     "install-vsix": "code --install-extension",
@@ -57,14 +59,15 @@
     "watch": "pnpm run build --watch --sourcemap"
   },
   "devDependencies": {
-    "@pob/eslint-config": "69.1.0",
-    "@pob/root": "30.2.0",
+    "@pob/eslint-config": "69.3.0",
+    "@pob/root": "31.4.0",
     "@types/node": "24.19.4",
     "@types/vscode": "1.74.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "ovsx": "1.5.0",
+    "pnpm-dedup": "4.0.0",
     "tsrs": "7.1.0",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
